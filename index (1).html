@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>YoungPhoto</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1a17"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#1c1a17;--panel:#2a2622;--ink:#f3ede2;--mute:#a59d90;--acc:#f2d06b;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{display:flex;align-items:baseline;justify-content:space-between;padding:10px 16px}
+h1{font:italic 26px Georgia,"Times New Roman",serif;font-weight:400}
+.vf{position:relative;width:calc(100% - 20px);max-height:62vh;aspect-ratio:3/4;margin:0 auto;background:#000;border-radius:6px;overflow:hidden}
+#out{position:absolute;inset:0;width:100%;height:100%}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ex{opacity:.3}
+.msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.lesson{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(28,26,23,.82);padding:9px 12px;border-radius:4px;font-size:14px}
+.lesson b{font:italic 18px Georgia,serif;font-weight:400;color:var(--acc);display:block}
+#rec{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#d33;color:#fff;padding:3px 10px;border-radius:12px;font-size:13px;display:none}
+.top{display:flex;gap:6px}
+.tabs{display:flex;gap:18px;padding:10px 16px 2px}
+button{font:inherit;cursor:pointer}
+.tabs button,.mode button{background:none;border:0;color:var(--mute);padding:4px 0}
+.tabs button.on,.mode button.on{color:var(--ink);border-bottom:2px solid var(--acc)}
+.row{display:flex;gap:8px;overflow-x:auto;padding:8px 16px;scrollbar-width:none}
+.chip{flex:none;background:var(--panel);border:1px solid transparent;color:var(--ink);font-size:14px;padding:7px 13px;border-radius:20px}
+.chip.on{border-color:var(--acc);color:var(--acc)}
+.mode{display:flex;justify-content:center;gap:22px;padding-top:2px}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:8px 22px 14px}
+.side{background:none;border:0;color:var(--ink);font-size:14px;width:80px;text-align:center;cursor:pointer}
+.shut{width:66px;height:66px;border-radius:50%;border:4px solid var(--ink);background:var(--acc)}
+.shut.video{background:#d33}.shut.recording{border-radius:14px;transform:scale(.8)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#roll{display:flex;gap:6px;overflow-x:auto;padding:0 16px 6px}
+#roll a{flex:none}#roll img,#roll video{height:54px;border-radius:3px;display:block}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#1c1a17;padding:6px 14px;border-radius:20px;opacity:0;transition:opacity .2s;pointer-events:none}
+</style></head><body>
+<header><h1>YoungPhoto</h1><div class="top"><button class="chip" id="exBtn">Example</button><button class="chip on" id="lessonBtn">Lesson</button></div></header>
+<div class="vf">
+ <canvas id="out"></canvas>
+ <svg id="ex" viewBox="0 0 75 100"></svg>
+ <svg id="guide" viewBox="0 0 75 100" preserveAspectRatio="none"></svg>
+ <div class="msg" id="msg">Starting camera…</div>
+ <div id="rec">● REC 0:00</div>
+ <div class="lesson" id="lesson"></div>
+</div>
+<div class="tabs"><button class="on" data-t="guides">Composition</button><button data-t="filters">Filters</button><button data-t="effects">Effects</button></div>
+<div class="row" id="opts"></div>
+<div id="roll"></div>
+<div class="mode"><button class="on" data-m="photo">Photo</button><button data-m="video">Video</button></div>
+<div class="bar"><label class="side">Open<input type="file" accept="image/*,video/*" id="file" hidden></label><button class="shut" id="shut" aria-label="Shutter"></button><button class="side" id="flip">Flip</button></div>
+<input type="file" accept="image/*" capture="environment" id="cam" hidden>
+<video id="v" playsinline muted autoplay hidden></video>
+<div id="toast"></div>
+<script>
+const W=75,H=100;
+const G={
+ None:["","",""],
+ Thirds:["M25 0V100M50 0V100M0 33.3H75M0 66.6H75","Put your subject on a line or where two lines cross. Keep the horizon on the top or bottom third, never dead centre.",'<path d="M0 66.6H75" stroke="#fff" stroke-width="1"/><circle cx="50" cy="30" r="5" fill="#fff"/><path d="M43 66.6L45 38H55L57 66.6Z" fill="#fff"/>'],
+ Golden:["M28.6 0V100M46.4 0V100M0 38.2H75M0 61.8H75","Like thirds, but closer to the centre. Calmer and more balanced, great for portraits and still life.",'<circle cx="46.4" cy="34" r="5" fill="#fff"/><path d="M39 75L41 42H52L54 75Z" fill="#fff"/>'],
+ Spiral:["M75 100A61.8 61.8 0 0 0 13.2 38.2A28 28 0 0 1 41.2 10.2A17 17 0 0 1 58.2 27.2A10 10 0 0 1 48.2 37.2","Let the curve lead the eye into the tight end. Put the most important detail where the spiral closes.",'<circle cx="50" cy="31" r="6" fill="#fff"/><path d="M75 100Q40 90 30 60" stroke="#fff" stroke-width="2" fill="none"/>'],
+ Centre:["M37.5 0V100M0 50H75M27.5 40H47.5V60H27.5Z","Centre the subject when the scene is symmetrical or the subject is bold. Strong for doors, roads and faces.",'<path d="M10 100L35 50H40L65 100Z" fill="#fff"/><circle cx="37.5" cy="44" r="4" fill="#fff"/>'],
+ Diagonal:["M0 0L75 100M75 0L0 100","Line up roads, rails or shadows along a diagonal. It adds movement and depth.",'<path d="M0 100L0 85L75 0L75 15Z" fill="#fff"/>'],
+ Symmetry:["M37.5 0V100M0 50H75","Match both halves. Reflections, hallways and buildings look striking when the centre is exact.",'<path d="M20 50V25A17.5 17.5 0 0 1 55 25V50Z M20 50V75A17.5 17.5 0 0 0 55 75V50Z" fill="none" stroke="#fff" stroke-width="2"/>'],
+ "Frame in frame":["M11 15H64V85H11Z","Shoot through a window, doorway or branches so the subject sits inside a second frame.",'<path d="M0 0H75V100H0Z M11 15V85H64V15Z" fill="#fff" fill-rule="evenodd"/><circle cx="37.5" cy="45" r="5" fill="#fff"/><path d="M31 85L33 54H42L44 85Z" fill="#fff"/>'],
+ "Negative space":["M52 62H68V78H52Z","Keep the subject small and leave the rest as empty sky, wall or water. Quiet, cinematic, full of mood.",'<circle cx="60" cy="66" r="2.5" fill="#fff"/><path d="M57 78L58 69H62L63 78Z" fill="#fff"/>'],
+ Triangle:["M0 100L37.5 15L75 100","Arrange three points into a triangle for a stable, grounded shot. Works for groups and objects.",'<circle cx="37.5" cy="28" r="4" fill="#fff"/><circle cx="18" cy="70" r="4" fill="#fff"/><circle cx="57" cy="70" r="4" fill="#fff"/>'],
+ "Leading lines":["M0 100L37.5 40L75 100M37.5 40V0","Use paths, fences or rails that run towards the subject so the eye travels straight to it.",'<path d="M5 100L36 42H39L70 100Z" fill="none" stroke="#fff" stroke-width="1.5"/><circle cx="37.5" cy="36" r="3" fill="#fff"/>']
+};
+const F={Original:["none",""],"Soft film":["contrast(.9) saturate(.85) brightness(1.05)","rgba(255,200,150,.35)"],Dreamy:["brightness(1.1) contrast(.85) saturate(.9)","rgba(255,190,220,.4)"],"Warm dusk":["sepia(.25) saturate(1.15) contrast(1.05)","rgba(255,140,60,.35)"],"Cool mint":["saturate(.8) hue-rotate(-8deg) brightness(1.04)","rgba(120,220,200,.35)"],Faded:["contrast(.75) brightness(1.12) saturate(.7)","rgba(230,220,200,.4)"],Cinema:["contrast(1.15) saturate(.9)","rgba(0,120,140,.35)"],Peach:["brightness(1.06) saturate(1.05)","rgba(255,170,140,.4)"],Night:["contrast(1.1) brightness(.92) saturate(.8) hue-rotate(10deg)","rgba(40,60,160,.35)"],Mono:["grayscale(1) contrast(1.1)",""]};
+const E={Grain:0,Vignette:0,Glow:0,"Light leak":0};
+let tab="guides",guide="Thirds",filter="Original",facing="environment",stream,src=null,mirror=false,lesson=true,example=false,mode="photo",rec=null,recStart=0;
+const $=id=>document.getElementById(id),v=$("v"),c=$("out"),x=c.getContext("2d");
+c.width=1080;c.height=1440;
+const gc=document.createElement("canvas");gc.width=gc.height=256;{const g=gc.getContext("2d"),d=g.createImageData(256,256);for(let i=0;i<d.data.length;i+=4){const n=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=n;d.data[i+3]=255}g.putImageData(d,0,0)}
+function toast(t){$("toast").textContent=t;$("toast").style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").style.opacity=0,1800)}
+function render(){const o=$("opts");o.textContent="";
+ const keys=Object.keys(tab=="guides"?G:tab=="filters"?F:E);
+ keys.forEach(k=>{const b=document.createElement("button");b.className="chip";b.textContent=k;
+  if(tab=="guides"?k==guide:tab=="filters"?k==filter:E[k])b.classList.add("on");
+  b.onclick=()=>{if(tab=="guides")guide=k;else if(tab=="filters")filter=k;else E[k]=!E[k];apply();render()};o.appendChild(b)})}
+function apply(){
+ $("guide").innerHTML=G[guide][0]?`<path d="${G[guide][0]}" fill="none" stroke="rgba(243,237,226,.8)" stroke-width="1" vector-effect="non-scaling-stroke"/>`:"";
+ $("ex").innerHTML=example?G[guide][2]:"";
+ const l=$("lesson");l.style.display=lesson&&G[guide][1]?"block":"none";l.innerHTML="<b></b>";l.firstChild.textContent=guide;l.append(G[guide][1]);
+ $("lessonBtn").classList.toggle("on",lesson);$("exBtn").classList.toggle("on",example)}
+function draw(){
+ const s=src||(v.videoWidth?v:null);
+ if(s){const sw=s.videoWidth||s.naturalWidth,sh=s.videoHeight||s.naturalHeight,r=3/4;
+  let cw=sw,ch=sw/r;if(ch>sh){ch=sh;cw=sh*r}
+  const W=c.width,H=c.height;x.save();x.filter=F[filter][0]+(E.Glow?" brightness(1.06)":"");
+  if(mirror&&!src){x.translate(W,0);x.scale(-1,1)}
+  x.drawImage(s,(sw-cw)/2,(sh-ch)/2,cw,ch,0,0,W,H);x.restore();
+  if(E.Glow){x.save();x.globalCompositeOperation="screen";x.globalAlpha=.35;x.filter="blur(18px)";x.drawImage(c,0,0);x.restore()}
+  if(F[filter][1]){x.save();x.globalCompositeOperation="soft-light";x.fillStyle=F[filter][1];x.fillRect(0,0,W,H);x.restore()}
+  if(E["Light leak"]){x.save();x.globalCompositeOperation="screen";const g=x.createRadialGradient(W,0,0,W,0,W*.9);g.addColorStop(0,"rgba(255,120,60,.55)");g.addColorStop(1,"rgba(255,120,60,0)");x.fillStyle=g;x.fillRect(0,0,W,H);x.restore()}
+  if(E.Grain){x.save();x.globalCompositeOperation="overlay";x.globalAlpha=.3;x.translate(Math.random()*256,Math.random()*256);x.fillStyle=x.createPattern(gc,"repeat");x.fillRect(-256,-256,W+512,H+512);x.restore()}
+  if(E.Vignette){const g=x.createRadialGradient(W/2,H/2,W*.35,W/2,H/2,H*.75);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.6)");x.fillStyle=g;x.fillRect(0,0,W,H)}}
+ if(rec){const t=Math.floor((Date.now()-recStart)/1000);$("rec").textContent="● REC "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
+ requestAnimationFrame(draw)}
+async function start(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}},audio:mode=="video"});
+  v.srcObject=stream;await v.play();src=null;mirror=facing=="user";$("msg").style.display="none"}
+ catch(e){$("msg").textContent="Allow camera access in Chrome to see the live viewfinder. You can also tap the shutter to use your phone camera, or Open a photo or video.";$("msg").style.display="grid";stream=null}}
+function addRoll(blob,name,isVid){const a=document.createElement("a"),u=URL.createObjectURL(blob);a.href=u;a.download=name;
+ const el=document.createElement(isVid?"video":"img");el.src=u;if(!isVid)el.alt="Saved photo";a.appendChild(el);$("roll").prepend(a);a.click()}
+function shoot(){
+ if(!src&&!v.videoWidth){$("cam").setAttribute("capture",facing);$("cam").click();return}
+ c.toBlob(b=>{addRoll(b,"YoungPhoto-"+Date.now()+".jpg");toast("Photo saved to Downloads")},"image/jpeg",.93)}
+function toggleRec(){
+ if(rec){rec.stop();return}
+ if(!src&&!v.videoWidth){toast("Allow the camera or open a video first");return}
+ const out=c.captureStream(30);if(stream)stream.getAudioTracks().forEach(t=>out.addTrack(t));
+ const type=["video/mp4","video/webm;codecs=vp9","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
+ const chunks=[];rec=new MediaRecorder(out,{mimeType:type,videoBitsPerSecond:8e6});
+ rec.ondataavailable=e=>chunks.push(e.data);
+ rec.onstop=()=>{const b=new Blob(chunks,{type});addRoll(b,"YoungPhoto-"+Date.now()+(type.includes("mp4")?".mp4":".webm"),true);rec=null;$("rec").style.display="none";$("shut").classList.remove("recording");toast("Video saved to Downloads")};
+ rec.start();recStart=Date.now();$("rec").style.display="block";$("shut").classList.add("recording")}
+$("shut").onclick=()=>mode=="photo"?shoot():toggleRec();
+$("flip").onclick=()=>{facing=facing=="user"?"environment":"user";start()};
+$("lessonBtn").onclick=()=>{lesson=!lesson;apply()};
+$("exBtn").onclick=()=>{example=!example;apply();if(example&&!G[guide][2])toast("Pick a composition to see its example")};
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(y=>y.classList.remove("on"));b.classList.add("on");tab=b.dataset.t;render()});
+document.querySelectorAll(".mode button").forEach(b=>b.onclick=()=>{if(rec)return;document.querySelectorAll(".mode button").forEach(y=>y.classList.remove("on"));b.classList.add("on");mode=b.dataset.m;$("shut").classList.toggle("video",mode=="video");if(!src)start()});
+function openFile(f){if(!f)return;const u=URL.createObjectURL(f);
+ if(f.type.startsWith("video")){const vv=document.createElement("video");vv.src=u;vv.muted=true;vv.loop=true;vv.playsInline=true;vv.play();src=vv;toast("Pick a look, then switch to Video and record")}
+ else{const i=new Image();i.onload=()=>{src=i;toast("Pick a look, then tap the shutter to save")};i.src=u}
+ $("msg").style.display="none"}
+$("file").onchange=e=>{openFile(e.target.files[0]);e.target.value=""};
+$("cam").onchange=e=>{openFile(e.target.files[0]);e.target.value=""};
+render();apply();start();draw();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script></body></html>
